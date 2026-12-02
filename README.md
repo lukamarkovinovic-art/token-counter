@@ -1,28 +1,32 @@
 # token-counter
 
-Mod za Claude Code koji iznad polja za unos prikazuje koliko je tokena razgovor potrošio, koliki je to dio konteksta te koliko si potrošio 5-satnog i tjednog limita pretplate. Kad razgovor prijeđe tvoju granicu, javi se upozorenjem. Javi se i kad potrošiš 80% limita pretplate.
+A mod for Claude Code that shows, right above the prompt box, how many tokens the conversation has used, what share of the context window that is, and how much of your 5-hour and weekly plan limits you have used. When the conversation passes your limit, it warns you. It also warns you when you reach 80% of a plan limit.
 
-Radi u Claude Codeu: u kartici Code u desktop aplikaciji i u terminalu. U običnom chatu na claude.ai ne radi.
+It works in Claude Code: the Code tab of the Claude desktop app and the terminal. It does not work in the regular chat on claude.ai.
 
-## Instalacija
+## Install
 
-U terminalu, u Claude Codeu:
+In Claude Code in a terminal:
 
 ```
 /plugin install token-counter --marketplace lukamarkovinovic-art/token-counter
 ```
 
-Iz ljuske:
+From a shell:
 
 ```bash
 claude plugin install token-counter --marketplace lukamarkovinovic-art/token-counter
 ```
 
-U desktop aplikaciji klikni + pored polja za unos, pa Plugins, pa Add marketplace s `lukamarkovinovic-art/token-counter`, pa Add plugin.
+In the desktop app: click + next to the prompt box, then Plugins, then Add marketplace with `lukamarkovinovic-art/token-counter`, then Add plugin.
 
-## Korištenje
+## Usage
 
-- `/granica-tokena 350k`: postavlja granicu za upozorenje. Granica ostaje zapamćena za sljedeće razgovore.
-- `/granica-tokena`: prikazuje trenutnu granicu. Zadano je 150k.
+- `/granica-tokena 350k` sets the token limit for the warning. The limit is remembered for later conversations.
+- `/granica-tokena` shows the current limit. The default is 150k.
 
-Iznosi u dolarima su samo procjena, a ne račun.
+The token counts come straight from Claude Code, not from an estimate. Dollar amounts are an estimate, not a bill.
+
+## License
+
+MIT
