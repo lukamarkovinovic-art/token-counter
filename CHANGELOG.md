@@ -12,6 +12,10 @@
 ### Fixed
 - Warnings (context limit passed, 80% of a plan limit) were never shown: the engine drops a toast that has a `key` unless it goes on the notification bar. They now show as normal toasts for 8 seconds.
 - The band no longer breaks into two rows in a narrow terminal: it stays on one line and is cut at the end.
+- At 100% of the 5-hour limit the band said `full in ~1m` and a forecast warning could appear for a limit already hit. It now shows when the limit resets.
+- The forecast kept counting down while you were idle, as if you were still working at the same pace. Idle time now slows the pace, and with no reading for over 30 minutes there is no forecast.
+- `/token-usage` listed parts under Messages that were bigger than Messages itself (the engine can count attachments outside it); those are left out. The numbers stay in one column when a label is long.
+- Token counts read `1M` instead of `1000k` and `1.5k` instead of `2k`, and `/token-limit 1,5k` means 1500, not 15000.
 
 ## 0.2.0
 

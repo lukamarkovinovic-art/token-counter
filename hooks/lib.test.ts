@@ -10,6 +10,8 @@ test('parseLimit reads the ways people type a number', async () => {
   expect(parseLimit('120 000')).toBe(120_000)
   expect(parseLimit('120.000')).toBe(120_000)
   expect(parseLimit('120,000')).toBe(120_000)
+  expect(parseLimit('1,5k')).toBe(1500)
+  expect(parseLimit('1,500')).toBe(1500)
   expect(parseLimit('')).toBe(null)
   expect(parseLimit('abc')).toBe(null)
   expect(parseLimit('500')).toBe(null)
@@ -18,6 +20,10 @@ test('parseLimit reads the ways people type a number', async () => {
 test('k and duration format compactly', async () => {
   expect(k(999)).toBe('999')
   expect(k(84_400)).toBe('84k')
+  expect(k(1500)).toBe('1.5k')
+  expect(k(2000)).toBe('2k')
+  expect(k(999_600)).toBe('1M')
+  expect(k(1_500_000)).toBe('1.5M')
   expect(duration(25 * MINUTE)).toBe('25m')
   expect(duration(80 * MINUTE)).toBe('1h 20m')
   expect(duration(2 * HOUR)).toBe('2h')
@@ -84,6 +90,27 @@ test('forecast: too little history or no rise gives no estimate', async () => {
     ).fullInMs,
   ).toBe(null)
   expect(limitLabel('5h', 10, { fullInMs: null, resetsInMs: null })).toBe('5h 10%')
+})
+
+test('forecast: at 100% it points at the reset, not at a limit already hit', async () => {
+  const h = [
+    { t: 0, pct: 90 },
+    { t: 10 * MINUTE, pct: 100 },
+  ]
+  const f = forecast(h, 10 * MINUTE, 10 * MINUTE + HOUR)
+  expect(f.fullInMs).toBe(null)
+  expect(limitLabel('5h', 100, f)).toBe('5h 100% · resets in 1h')
+})
+
+test('forecast: the pace slows while you are idle', async () => {
+  const h = [
+    { t: 0, pct: 50 },
+    { t: 20 * MINUTE, pct: 60 },
+  ]
+  // 20 idle minutes: 10 points in 40 minutes, so 40 points take 160 minutes.
+  expect(forecast(h, 40 * MINUTE, 40 * MINUTE + 3 * HOUR).fullInMs).toBe(160 * MINUTE)
+  // No reading for over half an hour: no idea of the pace.
+  expect(forecast(h, 51 * MINUTE, null).fullInMs).toBe(null)
 })
 
 const breakdown = (over: Partial<SessionContextBreakdown> = {}): SessionContextBreakdown =>
@@ -160,4 +187,33 @@ test('report says so when nothing stands out', async () => {
 test('report suggests /compact when the context is filling up', async () => {
   const { tips } = report(breakdown({ totalTokens: 150_000, percentage: 75 }))
   expect(tips.some(t => t.includes('/compact'))).toBe(true)
+})
+
+test('report keeps numbers in one column and leaves out parts bigger than Messages', async () => {
+  const { text } = report(
+    breakdown({
+      categories: [
+        { id: 'messages', name: 'Messages', tokens: 8_000, color: 'x', isDeferred: false, kind: 'used' },
+        { id: 'mcp_instructions', name: 'MCP server instructions', tokens: 4_000, color: 'x', isDeferred: false, kind: 'used' },
+      ],
+      mcpTools: [{ name: 'mcp__x__a', serverName: 'claude_ai_Claude_Docs', tokens: 698, isLoaded: true }],
+      messageBreakdown: {
+        ...breakdown().messageBreakdown!,
+        toolResultTokens: 0,
+        toolCallTokens: 0,
+        attachmentTokens: 53_000,
+        assistantMessageTokens: 3_000,
+        userMessageTokens: 1_000,
+        toolCallsByType: [],
+      },
+    }),
+  )
+  expect(text).not.toContain('attachments')
+  const lines = text.split('\n')
+  const shared = lines.filter(l => /^  \S.*\d%$/.test(l))
+  const server = lines.find(l => l.includes('claude_ai_Claude_Docs'))!
+  // Every row's number ends in the same column, the long labels too.
+  expect(shared.length).toBe(2)
+  expect(new Set(shared.map(l => l.length)).size).toBe(1)
+  expect(server.length).toBe(shared[0]!.length - 6)
 })

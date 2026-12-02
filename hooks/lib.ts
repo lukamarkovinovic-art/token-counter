@@ -6,15 +6,21 @@ import type { Sample } from '../types'
 export const MINUTE = 60_000
 export const HOUR = 60 * MINUTE
 
-/** 1234 -> "1k", 999 -> "999". */
-export const k = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}k` : `${n}`)
+/** 999 -> "999", 1500 -> "1.5k", 84_400 -> "84k", 1_000_000 -> "1M". */
+export function k(n: number): string {
+  if (n < 1000) return `${n}`
+  if (Math.round(n / 1000) >= 1000) return `${+(n / 1_000_000).toFixed(1)}M`
+  if (n < 10_000) return `${+(n / 1000).toFixed(1)}k`
+  return `${Math.round(n / 1000)}k`
+}
 
 /** "120k", "120000", "120 000", "1.5k" -> tokens; null when it is not a usable number. */
 export function parseLimit(input: string): number | null {
-  let raw = input.trim().toLowerCase().replace(/[\s_,]/g, '')
+  let raw = input.trim().toLowerCase().replace(/[\s_]/g, '')
   if (!raw) return null
-  // "120.000" is a thousands separator, "1.5k" a decimal point.
-  if (/^\d{1,3}(\.\d{3})+$/.test(raw)) raw = raw.replace(/\./g, '')
+  // "120.000" and "120,000" group thousands; "1.5k" and "1,5k" have a decimal point.
+  if (/^\d{1,3}([.,]\d{3})+$/.test(raw)) raw = raw.replace(/[.,]/g, '')
+  else raw = raw.replace(',', '.')
   const n = raw.endsWith('k') ? Number(raw.slice(0, -1)) * 1000 : Number(raw)
   return Number.isFinite(n) && n >= 1000 ? Math.round(n) : null
 }
@@ -65,16 +71,18 @@ export function forecast(samples: readonly Sample[], now: number, resetsAt: numb
   const resetsInMs = resetsAt !== null && resetsAt > now ? resetsAt - now : null
   const first = samples[0]
   const last = samples[samples.length - 1]
-  if (!first || !last) return { fullInMs: null, resetsInMs }
+  // At 100% there is nothing left to forecast: the reset is what matters.
+  if (!first || !last || last.pct >= 100) return { fullInMs: null, resetsInMs }
 
-  const span = last.t - first.t
   const rise = last.pct - first.pct
-  if (span < MIN_SPAN || rise <= 0 || last.pct >= 100) {
-    return { fullInMs: last.pct >= 100 ? 0 : null, resetsInMs }
+  if (last.t - first.t < MIN_SPAN || rise <= 0 || now - last.t > PACE_WINDOW) {
+    return { fullInMs: null, resetsInMs }
   }
 
-  const perMs = rise / span
-  const fullInMs = Math.max(0, (100 - last.pct) / perMs - (now - last.t))
+  // Time since the last reading counts as time with no rise, so the pace
+  // slows while you are idle instead of the countdown running on.
+  const perMs = rise / (Math.max(now, last.t) - first.t)
+  const fullInMs = (100 - last.pct) / perMs
   if (resetsInMs !== null && fullInMs >= resetsInMs) return { fullInMs: null, resetsInMs }
   return { fullInMs, resetsInMs }
 }
@@ -91,10 +99,19 @@ export function limitLabel(name: string, pct: number, f: Forecast): string {
 // Breakdown: where the context window's tokens go.
 
 const pct = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 100) : 0)
-const row = (label: string, tokens: number, share?: number, indent = 2) =>
-  `${' '.repeat(indent)}${label.padEnd(24 - indent)}${k(tokens).padStart(6)}${
-    share === undefined ? '' : `${String(share).padStart(5)}%`
-  }`
+type Row = { label: string; tokens: number; share?: number; indent?: number }
+
+/** Lines and rows -> text, with the numbers in one column however long the labels are. */
+function table(items: (string | Row)[]): string[] {
+  const rows = items.filter((x): x is Row => typeof x !== 'string')
+  const width = Math.max(24, ...rows.map(r => (r.indent ?? 2) + r.label.length + 2))
+  return items.map(x => {
+    if (typeof x === 'string') return x
+    const indent = x.indent ?? 2
+    const share = x.share === undefined ? '' : `${String(x.share).padStart(5)}%`
+    return `${' '.repeat(indent)}${x.label.padEnd(width - indent)}${k(x.tokens).padStart(6)}${share}`
+  })
+}
 
 /** Thresholds for the tips; exported so tests and the README agree. */
 export const TIPS = {
@@ -109,14 +126,14 @@ export type Report = { text: string; tips: string[] }
 export function report(b: SessionContextBreakdown): Report {
   const used = b.categories.filter(c => c.kind === 'used')
   const total = used.reduce((n, c) => n + c.tokens, 0)
-  const lines: string[] = []
+  const lines: (string | Row)[] = []
 
   lines.push(`Context: ${k(b.totalTokens)} of ${k(b.rawMaxTokens)} (${b.percentage}%)`)
   lines.push('')
   lines.push('Where it goes:')
   for (const c of [...used].sort((a, z) => z.tokens - a.tokens)) {
     if (c.tokens <= 0) continue
-    lines.push(row(c.name, c.tokens, pct(c.tokens, total)))
+    lines.push({ label: c.name, tokens: c.tokens, share: pct(c.tokens, total) })
     if (c.id === 'messages' && b.messageBreakdown) {
       const m = b.messageBreakdown
       const parts: [string, number][] = [
@@ -126,8 +143,10 @@ export function report(b: SessionContextBreakdown): Report {
         ["Claude's replies", m.assistantMessageTokens],
         ['attachments', m.attachmentTokens],
       ]
+      // The engine can count a part (attachments, say) outside Messages; a
+      // part bigger than its parent would only mislead, so it is left out.
       for (const [label, t] of parts.sort((a, z) => z[1] - a[1])) {
-        if (t > 0) lines.push(row(label, t, undefined, 4))
+        if (t > 0 && t <= c.tokens) lines.push({ label, tokens: t, indent: 4 })
       }
     }
   }
@@ -139,7 +158,7 @@ export function report(b: SessionContextBreakdown): Report {
     .slice(0, 5)
   if (tools.length) {
     lines.push('', 'Heaviest tools in this conversation:')
-    for (const t of tools) lines.push(row(t.name, t.tokens))
+    for (const t of tools) lines.push({ label: t.name, tokens: t.tokens })
   }
 
   const servers = new Map<string, { tokens: number; count: number }>()
@@ -152,7 +171,7 @@ export function report(b: SessionContextBreakdown): Report {
   if (serverList.length) {
     lines.push('', 'MCP servers (sent with every request):')
     for (const [name, s] of serverList.slice(0, 5)) {
-      lines.push(row(`${name} (${s.count} ${s.count === 1 ? 'tool' : 'tools'})`, s.tokens))
+      lines.push({ label: `${name} (${s.count} ${s.count === 1 ? 'tool' : 'tools'})`, tokens: s.tokens })
     }
   }
 
@@ -181,5 +200,5 @@ export function report(b: SessionContextBreakdown): Report {
   if (tips.length) for (const t of tips) lines.push(`  - ${t}`)
   else lines.push('  Nothing stands out.')
 
-  return { text: lines.join('\n'), tips }
+  return { text: table(lines).join('\n'), tips }
 }

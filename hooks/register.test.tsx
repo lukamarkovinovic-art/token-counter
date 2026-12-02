@@ -169,3 +169,22 @@ test('passing the token limit shows one warning', async ($, on) => {
   }
   expect(toasts).toEqual(['This conversation passed 100k tokens (now 105k). Consider /compact or a new conversation.'])
 })
+
+test('80% of a plan limit shows one warning, and 100% no forecast', async ($, on) => {
+  const { clock, toasts } = engine(on)
+  const resetsAt = T0 + HOUR
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+
+  for (const pct of [70, 81, 90, 100]) {
+    await $.session.measure({ context: { tokens: 10_000, window: 200_000 }, rateLimits: [fiveHour(pct, resetsAt)], changed: ['rateLimits'] })
+    await clock.advance(5 * MINUTE)
+  }
+  // The 80% warning fires once. Before 100% the pace runs out within 30
+  // minutes, so one forecast; at 100% there is nothing left to forecast.
+  expect(toasts.filter(t => t.includes('plan limit'))).toEqual(['You have used 81% of your plan limit.'])
+  expect(toasts.filter(t => t.includes('5-hour')).length).toBe(1)
+
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect((await ui.find({ type: 'Text', text: /^Tokens/ }))?.text).toContain('5h 100% · resets in 40m')
+  await ui.unmount()
+})
