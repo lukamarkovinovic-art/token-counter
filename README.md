@@ -22,8 +22,8 @@ In the desktop app: click + next to the prompt box, then Plugins, then Add marke
 
 ## Usage
 
-- `/granica-tokena 350k` sets the token limit for the warning. The limit is remembered for later conversations.
-- `/granica-tokena` shows the current limit. The default is 150k.
+- `/token-limit 350k` sets the token limit for the warning. The limit is remembered for later conversations.
+- `/token-limit` shows the current limit. The default is 150k.
 
 The token counts come straight from Claude Code, not from an estimate. Dollar amounts are an estimate, not a bill.
 
