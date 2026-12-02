@@ -1,5 +1,6 @@
 {
   "name": "token-counter",
   "owner": { "name": "lukamarkovinovic-art" },
+  "description": "token-counter: see your context and plan-limit usage in Claude Code, with a forecast and a token breakdown",
   "plugins": [{ "name": "token-counter", "source": "./" }]
 }

@@ -1,0 +1,7 @@
+# Types Claude Code writes next to a mod it loads for development
+.claude-plugin/types/
+
+# Launch drafts: notes for the author, not part of the mod
+launch-drafts.md
+
+.DS_Store
