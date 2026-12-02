@@ -53,10 +53,12 @@ Context: 100k of 200k (50%)
 Where it goes:
   Messages                 71k   71%
     tool results           50k
-    Claude's replies        9k
+    Claude's replies        7k
     tool calls              6k
     your messages           5k
-    attachments             1k
+    attachments             3k
+      skill listing         2k
+      edited text file      1k
   MCP tools                14k   14%
   System tools             12k   12%
   System prompt             3k    3%

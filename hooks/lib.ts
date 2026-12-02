@@ -113,6 +113,15 @@ function table(items: (string | Row)[]): string[] {
   })
 }
 
+/** The heaviest kinds of attachment, top 3, with readable names. */
+function attachmentKinds(list: { name: string; tokens: number }[] | undefined): Row[] {
+  return (list ?? [])
+    .filter(a => a.tokens >= 500)
+    .sort((a, z) => z.tokens - a.tokens)
+    .slice(0, 3)
+    .map(a => ({ label: a.name.replace(/_/g, ' '), tokens: a.tokens }))
+}
+
 /** Thresholds for the tips; exported so tests and the README agree. */
 export const TIPS = {
   toolResultsShare: 0.4,
@@ -146,7 +155,12 @@ export function report(b: SessionContextBreakdown): Report {
       // The engine can count a part (attachments, say) outside Messages; a
       // part bigger than its parent would only mislead, so it is left out.
       for (const [label, t] of parts.sort((a, z) => z[1] - a[1])) {
-        if (t > 0 && t <= c.tokens) lines.push({ label, tokens: t, indent: 4 })
+        if (!(t > 0 && t <= c.tokens)) continue
+        lines.push({ label, tokens: t, indent: 4 })
+        // "attachments" alone says little: name the kinds (skill list, deferred tools…).
+        if (label === 'attachments') {
+          for (const a of attachmentKinds(m.attachmentsByType)) lines.push({ ...a, indent: 6 })
+        }
       }
     }
   }
