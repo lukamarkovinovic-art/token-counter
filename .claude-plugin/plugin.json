@@ -1,8 +1,10 @@
 {
   "name": "token-counter",
-  "version": "0.1.0",
-  "description": "Prikazuje potrošnju tokena iznad polja za unos i upozori kad prijeđeš granicu",
+  "version": "0.2.0",
+  "description": "Shows token and plan-limit usage above the prompt and warns you when you pass your limit",
   "types": "./types/index.d.ts",
   "license": "MIT",
-  "author": { "name": "lukamarkovinovic-art" }
+  "author": {
+    "name": "lukamarkovinovic-art"
+  }
 }
