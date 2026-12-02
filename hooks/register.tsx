@@ -31,8 +31,8 @@ export const register: Register = on => {
     if (saved > 0) await update($, limit, () => saved)
 
     await $.command.register({
-      name: 'granica-tokena',
-      description: 'Postavi granicu tokena za upozorenje, npr. /granica-tokena 120000',
+      name: 'token-limit',
+      description: 'Set the token limit for the warning, e.g. /token-limit 120k',
     })
 
     const u = await $.session.usage()
@@ -41,22 +41,22 @@ export const register: Register = on => {
     return next(e)
   })
 
-  on('command.run', { command: 'granica-tokena' }, async ($, e) => {
+  on('command.run', { command: 'token-limit' }, async ($, e) => {
     const raw = e.args.trim().toLowerCase().replace(/[.\s_]/g, '')
     const n = raw.endsWith('k') ? Number(raw.slice(0, -1)) * 1000 : Number(raw)
     if (!raw) {
       return {
-        text: `Trenutna granica: ${k(await read($, limit))} tokena. Promjena: /granica-tokena 120000 (ili 120k).`,
+        text: `Current limit: ${k(await read($, limit))} tokens. Change it with /token-limit 120000 (or 120k).`,
       }
     }
     if (!Number.isFinite(n) || n < 1000) {
-      return { text: 'Upiši broj tokena, npr. /granica-tokena 120000 ili /granica-tokena 120k.' }
+      return { text: 'Enter a number of tokens, e.g. /token-limit 120000 or /token-limit 120k.' }
     }
     await update($, limit, () => n)
     await update($, warnedContext, () => false)
     await $.store.set('limit', n)
 
-    return { text: `Granica postavljena na ${k(n)} tokena.` }
+    return { text: `Limit set to ${k(n)} tokens.` }
   })
 
   on('session.measure', async ($, e, next) => {
@@ -68,8 +68,8 @@ export const register: Register = on => {
       if (s.tokens >= max && !(await read($, warnedContext))) {
         await update($, warnedContext, () => true)
         $.ui.toast(
-          `Razgovor je prešao ${k(max)} tokena (sada ${k(s.tokens)}). Razmisli o /compact ili novom razgovoru.`,
-          { key: 'token-counter-kontekst' },
+          `This conversation passed ${k(max)} tokens (now ${k(s.tokens)}). Consider /compact or a new conversation.`,
+          { key: 'token-counter-context' },
         )
       } else if (s.tokens < max * 0.9) {
         await update($, warnedContext, () => false)
@@ -79,7 +79,7 @@ export const register: Register = on => {
     const rate = Math.max(s.fiveHour ?? 0, s.weekly ?? 0)
     if (rate >= RATE_WARN && !(await read($, warnedRate))) {
       await update($, warnedRate, () => true)
-      $.ui.toast(`Potrošio si ${Math.round(rate)}% limita pretplate.`, { key: 'token-counter-limit' })
+      $.ui.toast(`You have used ${Math.round(rate)}% of your plan limit.`, { key: 'token-counter-limit' })
     } else if (rate < RATE_WARN - 5) {
       await update($, warnedRate, () => false)
     }
@@ -100,13 +100,13 @@ export const register: Register = on => {
 
     const parts: string[] = []
     if (s.fiveHour !== null) parts.push(`5h limit ${Math.round(s.fiveHour)}%`)
-    if (s.weekly !== null) parts.push(`tjedni ${Math.round(s.weekly)}%`)
-    if (s.usd !== null && s.usd > 0) parts.push(`~$${s.usd.toFixed(2)} (procjena)`)
+    if (s.weekly !== null) parts.push(`weekly ${Math.round(s.weekly)}%`)
+    if (s.usd !== null && s.usd > 0) parts.push(`~$${s.usd.toFixed(2)} (estimate)`)
 
     const main =
       s.tokens === null
-        ? 'Tokeni: još nema podataka'
-        : `Tokeni: ${k(used)} / ${k(max)} (${pct}% konteksta)${share >= 1 ? ' · PREŠAO SI GRANICU' : ''}`
+        ? 'Tokens: no data yet'
+        : `Tokens: ${k(used)} / ${k(max)} (${pct}% of context)${share >= 1 ? ' · LIMIT PASSED' : ''}`
 
     return (
       <Box>
