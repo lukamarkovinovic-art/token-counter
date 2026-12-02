@@ -16,6 +16,7 @@
 - The forecast kept counting down while you were idle, as if you were still working at the same pace. Idle time now slows the pace, and with no reading for over 30 minutes there is no forecast.
 - `/token-usage` listed parts under Messages that were bigger than Messages itself (the engine can count attachments outside it); those are left out. The numbers stay in one column when a label is long.
 - Token counts read `1M` instead of `1000k` and `1.5k` instead of `2k`, and `/token-limit 1,5k` means 1500, not 15000.
+- The percentage on the band is now the share of your own limit (`84k / 150k (56%)`). It used to be the share of the model's context window, which read as the share of the limit and did not match `/token-usage`, which counts against the smaller compaction window.
 
 ## 0.2.0
 

@@ -66,7 +66,7 @@ test('the band shows tokens, a forecast and a toast when the 5-hour limit is nea
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ ...BAND, surface })
     // One Text holds the whole row, so it stays on one line in a narrow terminal.
-    expect((await ui.find({ type: 'Text', text: /^Tokens/ }))?.text).toBe('Tokens: 84k / 150k (42% of context)  ·  5h 76% · full in ~48m')
+    expect((await ui.find({ type: 'Text', text: /^Tokens/ }))?.text).toBe('Tokens: 84k / 150k (56%)  ·  5h 76% · full in ~48m')
     await ui.unmount()
   }
   expect(toasts.filter(t => t.includes('5-hour'))).toEqual([])

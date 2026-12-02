@@ -5,10 +5,10 @@
 A mod for Claude Code that puts one line above the prompt box:
 
 ```
-Tokens: 84k / 150k (42% of context)  ·  5h 76% · full in ~48m  ·  weekly 31% · resets in 2d 2h
+Tokens: 84k / 150k (56%)  ·  5h 76% · full in ~48m  ·  weekly 31% · resets in 2d 2h
 ```
 
-- **Context:** how many tokens the conversation uses, and what share of the context window that is.
+- **Context:** how many tokens the conversation uses, against the limit you set with `/token-limit` (150k by default). How full the model's context is, `/token-usage` shows.
 - **Plan limits, with a forecast:** how much of your 5-hour and weekly limits you have used, and **when the 5-hour limit will run out at your current pace**. If you're on track to hit it before it resets, you get a warning about 30 minutes ahead. If you're not, the line counts down to the reset instead.
 - **`/token-usage`:** where the tokens go. By category, by tool, by MCP server, with tips on what's worth trimming.
 - **Warnings** when the conversation passes a limit you set, and at 80% of a plan limit.

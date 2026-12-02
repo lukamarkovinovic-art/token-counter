@@ -148,7 +148,9 @@ export const register: Register = on => {
     const used = s.tokens ?? 0
     const share = used / max
     const color = share >= 1 ? 'error' : share >= 0.8 ? 'warning' : undefined
-    const pct = s.window > 0 ? Math.round((used / s.window) * 100) : 0
+    // Share of the user's own limit: the model's window and the compaction window
+    // differ (1M vs 400k), and /token-usage already shows how full the context is.
+    const pct = Math.round(share * 100)
 
     const parts: string[] = []
     if (s.fiveHour !== null) {
@@ -164,7 +166,7 @@ export const register: Register = on => {
     const main =
       s.tokens === null
         ? 'Tokens: no data yet'
-        : `Tokens: ${k(used)} / ${k(max)} (${pct}% of context)${share >= 1 ? ' · LIMIT PASSED' : ''}`
+        : `Tokens: ${k(used)} / ${k(max)} (${pct}%)${share >= 1 ? ' · LIMIT PASSED' : ''}`
 
     // One Text so the row stays on one line and is cut at the end when narrow;
     // two sibling Texts in a row Box each shrink and wrap on their own.
