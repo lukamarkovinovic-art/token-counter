@@ -1,0 +1,5 @@
+{
+  "name": "token-counter",
+  "owner": { "name": "lukamarkovinovic-art" },
+  "plugins": [{ "name": "token-counter", "source": "./" }]
+}
