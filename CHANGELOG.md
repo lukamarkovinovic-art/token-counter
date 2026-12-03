@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- `/token-usage` names the three heaviest kinds of attachment under "attachments" (skill listing, deferred tools and so on), since that one line can be the biggest part of the context.
+- A `LICENSE` file (MIT, as `plugin.json` already said).
+
 ## 0.3.0 – 2026-12-02
 
 ### Added

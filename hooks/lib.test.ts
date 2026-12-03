@@ -217,3 +217,29 @@ test('report keeps numbers in one column and leaves out parts bigger than Messag
   expect(new Set(shared.map(l => l.length)).size).toBe(1)
   expect(server.length).toBe(shared[0]!.length - 6)
 })
+
+test('report names the heaviest kinds of attachment', async () => {
+  const { text } = report(
+    breakdown({
+      messageBreakdown: {
+        ...breakdown().messageBreakdown!,
+        attachmentTokens: 20_000,
+        attachmentsByType: [
+          { name: 'skill_listing', tokens: 9_000 },
+          { name: 'prompt_snapshot', tokens: 10_000 },
+          { name: 'deferred_tools_delta', tokens: 800 },
+          { name: 'environment', tokens: 200 },
+          { name: 'edited_text_file', tokens: 600 },
+        ],
+      },
+    }),
+  )
+  const lines = text.split('\n')
+  const at = lines.findIndex(l => l.trim().startsWith('attachments'))
+  expect(lines[at + 1]).toMatch(/^      prompt snapshot\s+10k$/)
+  expect(lines[at + 2]).toMatch(/^      skill listing\s+9k$/)
+  expect(lines[at + 3]).toMatch(/^      deferred tools delta\s+800$/)
+  // Top three only, and nothing under 500 tokens.
+  expect(text).not.toContain('edited text file')
+  expect(text).not.toContain('environment')
+})
