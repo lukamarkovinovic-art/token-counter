@@ -34,7 +34,8 @@ const WARNING = { timeoutMs: 8000 }
 const snap = atom({ plugin: 'token-counter', key: 'snap' } as const, null)
 const limit = atom({ plugin: 'token-counter', key: 'limit' } as const, DEFAULT_LIMIT)
 const warnedContext = atom({ plugin: 'token-counter', key: 'warnedContext' } as const, false)
-const warnedRate = atom({ plugin: 'token-counter', key: 'warnedRate' } as const, false)
+const warnedFiveHour = atom({ plugin: 'token-counter', key: 'warnedFiveHour' } as const, false)
+const warnedWeekly = atom({ plugin: 'token-counter', key: 'warnedWeekly' } as const, false)
 const warnedForecast = atom({ plugin: 'token-counter', key: 'warnedForecast' } as const, false)
 const samples = atom({ plugin: 'token-counter', key: 'samples' } as const, [])
 const weeklySamples = atom({ plugin: 'token-counter', key: 'weeklySamples' } as const, [])
@@ -56,6 +57,8 @@ const toSnap = (context: SessionContextUsage, rateLimits: SessionRateLimit[], co
     usd: cost?.usd ?? null,
   }
 }
+
+const rateText = (name: string, rate: number) => `You have used ${Math.round(rate)}% of your ${name} limit.`
 
 const forecastText = (name: string, fullInMs: number, f: Forecast) =>
   `At this pace you will hit your ${name} limit in about ${duration(fullInMs)}.` +
@@ -139,18 +142,25 @@ export const register: Register = on => {
       }
     }
 
-    // Plan limits: a flat warning at 80%...
-    const rate = Math.max(s.fiveHour ?? 0, s.weekly ?? 0)
-    if (rate >= RATE_WARN && !(await read($, warnedRate))) {
-      await update($, warnedRate, () => true)
-      $.ui.toast(`You have used ${Math.round(rate)}% of your plan limit.`, WARNING)
-    } else if (rate < RATE_WARN - 5) {
-      await update($, warnedRate, () => false)
+    // Plan limits: a flat warning at 80%, for each limit on its own (the engine wants
+    // every atom named where it is read, so no loop)...
+    const fiveHour = s.fiveHour ?? 0
+    if (fiveHour >= RATE_WARN && !(await read($, warnedFiveHour))) {
+      await update($, warnedFiveHour, () => true)
+      $.ui.toast(rateText('5-hour', fiveHour), WARNING)
+    } else if (fiveHour < RATE_WARN - 5) {
+      await update($, warnedFiveHour, () => false)
+    }
+    const weekly = s.weekly ?? 0
+    if (weekly >= RATE_WARN && !(await read($, warnedWeekly))) {
+      await update($, warnedWeekly, () => true)
+      $.ui.toast(rateText('weekly', weekly), WARNING)
+    } else if (weekly < RATE_WARN - 5) {
+      await update($, warnedWeekly, () => false)
     }
 
     // ...and a forecast: at this pace, when does the 5-hour limit run out?
     if (s.fiveHour !== null) {
-      const fiveHour = s.fiveHour
       const history = await update($, samples, h => addSample(h ?? [], { t, pct: fiveHour }))
       const f = forecast(history, t, s.fiveHourResetsAt ?? null)
       if (f.fullInMs !== null && f.fullInMs <= FORECAST_WARN && !(await read($, warnedForecast))) {

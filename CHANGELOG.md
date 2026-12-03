@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1 – 2026-12-03
+
+### Fixed
+- The warning at 80% was shared by both plan limits, so with the weekly limit past 80% the 5-hour one never got its own. Each limit now has its own warning, which names it.
+- A rise of a single point could set off a false "you will hit your 5-hour limit" warning. Readings are whole percents, so a forecast now needs a rise of at least 2 points.
+
 ## 0.4.0 – 2026-12-03
 
 ### Added

@@ -18,7 +18,8 @@ declare module 'claude-code' {
       snap: Snapshot | null
       limit: number
       warnedContext: boolean
-      warnedRate: boolean
+      warnedFiveHour: boolean
+      warnedWeekly: boolean
       warnedForecast: boolean
       samples: Sample[]
       /** Readings of the weekly limit; the store keeps them across conversations. */
