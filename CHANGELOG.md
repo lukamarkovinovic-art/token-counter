@@ -3,8 +3,13 @@
 ## Unreleased
 
 ### Added
+- **Forecast for the weekly limit.** The band shows when it runs out at your current pace (`weekly 71% · full in ~1d 4h`) if that comes before the reset, and warns once a week when that is less than a day away. The history behind it is kept between conversations.
+- `/token-usage` has two new tips: when the list of skills, or the names of connector tools, add 8k or more to every request, with how to turn off what you don't need.
 - `/token-usage` names the three heaviest kinds of attachment under "attachments" (skill listing, deferred tools and so on), since that one line can be the biggest part of the context.
 - A `LICENSE` file (MIT, as `plugin.json` already said).
+
+### Fixed
+- The band could show a forecast for a 5-hour window that had already reset, until the next reply.
 
 ## 0.3.0 – 2026-12-02
 

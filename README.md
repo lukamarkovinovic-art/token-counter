@@ -9,8 +9,8 @@ Tokens: 84k / 150k (56%)  ·  5h 76% · full in ~48m  ·  weekly 31% · resets i
 ```
 
 - **Context:** how many tokens the conversation uses, against the limit you set with `/token-limit` (150k by default). How full the model's context is, `/token-usage` shows.
-- **Plan limits, with a forecast:** how much of your 5-hour and weekly limits you have used, and **when the 5-hour limit will run out at your current pace**. If you're on track to hit it before it resets, you get a warning about 30 minutes ahead. If you're not, the line counts down to the reset instead.
-- **`/token-usage`:** where the tokens go. By category, by tool, by MCP server, with tips on what's worth trimming.
+- **Plan limits, with a forecast:** how much of your 5-hour and weekly limits you have used, and **when each will run out at your current pace** (`weekly 71% · full in ~1d 4h`). If you're on track to hit one before it resets, you get a warning: about 30 minutes ahead for the 5-hour limit, a day ahead for the weekly one. If you're not, the line counts down to the reset instead.
+- **`/token-usage`:** where the tokens go. By category, by tool, by MCP server, with tips on what's worth trimming, including the lists of skills and connector tools that ride along on every request.
 - **Warnings** when the conversation passes a limit you set, and at 80% of a plan limit.
 
 Everything runs locally. The mod sends nothing anywhere and makes no extra API requests.
@@ -48,19 +48,20 @@ The line above the prompt appears on its own after the first reply.
 Example `/token-usage` output:
 
 ```
-Context: 100k of 200k (50%)
+Context: 110k of 200k (55%)
 
 Where it goes:
-  Messages                 71k   71%
+  Messages                 71k   65%
     tool results           50k
     Claude's replies        7k
     tool calls              6k
     your messages           5k
     attachments             3k
-      skill listing         2k
-      edited text file      1k
-  MCP tools                14k   14%
-  System tools             12k   12%
+      edited text file      2k
+      todo reminder         1k
+  MCP tools                14k   13%
+  System tools             12k   11%
+  Skills                   10k    9%
   System prompt             3k    3%
 
 Heaviest tools in this conversation:
@@ -72,8 +73,9 @@ MCP servers (sent with every request):
   slack (1 tool)            2k
 
 Tips:
-  - Tool output is 50% of the context. Big file reads and long command output are the usual cause: ask for a range of lines or a summary instead.
+  - Tool output is 45% of the context. Big file reads and long command output are the usual cause: ask for a range of lines or a summary instead.
   - The linear MCP server adds 12k to every request. Turn it off for this session if you are not using it.
+  - The list of your skills adds 10k to every request, used or not. Turn off what this project does not need: plugins in /plugin, single skills in /skills.
 ```
 
 ## How it works
@@ -86,7 +88,8 @@ Claude Code runs mods in a sandbox with no file system or network access of thei
   - no estimate from less than 3 minutes of history, or while usage isn't rising;
   - if the window resets before you'd hit the limit, it shows the reset countdown instead;
   - when usage drops, the window has reset, so the history starts over.
-- **`/token-usage`** asks for the same breakdown `/context` uses, in its `summary` mode. That mode estimates locally, so the command never sends a token-counting request. Tips appear only past fixed thresholds (`TIPS` in [`hooks/lib.ts`](hooks/lib.ts)): tool output over 40% of the context, an MCP server over 10k, memory files over 10k, the context over 60% full.
+- **The weekly forecast** works the same way on a longer history: the last two days, kept in the mod's own storage so it carries over between conversations. It needs at least a day of it, so that nights count too and one busy afternoon doesn't look like trouble. The week starts at 0%, which gives a fresh install something to measure from. The warning comes once a week.
+- **`/token-usage`** asks for the same breakdown `/context` uses, in its `summary` mode. That mode estimates locally, so the command never sends a token-counting request. Tips appear only past fixed thresholds (`TIPS` in [`hooks/lib.ts`](hooks/lib.ts)): tool output over 40% of the context, an MCP server over 10k, the list of skills over 8k, the names of connector tools over 8k, memory files over 10k, the context over 60% full.
 - **Cost** is Claude Code's own client-side estimate at list price. It is labeled as an estimate because it is not a bill. On a subscription, usage inside the plan isn't billed in dollars at all.
 
 The logic that does the arithmetic (forecast, breakdown, parsing) lives in [`hooks/lib.ts`](hooks/lib.ts) as pure functions with no engine calls, so it can be tested on its own. [`hooks/register.tsx`](hooks/register.tsx) wires it to the engine: the commands, the warnings and the line above the prompt.

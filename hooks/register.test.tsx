@@ -1,7 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 import type { On, SessionRateLimit } from 'claude-code'
 
-import { HOUR, MINUTE } from './lib'
+import { DAY, HOUR, MINUTE } from './lib'
 
 const T0 = Date.parse('2026-12-02T10:00:00Z')
 const iso = (ms: number) => new Date(ms).toISOString()
@@ -109,6 +109,43 @@ test('the band counts down to the reset when the pace is safe', async ($, on) =>
   // The minute timer keeps the countdown current with no new measurement.
   await clock.advance(30 * MINUTE)
   expect((await ui.find({ type: 'Text', text: /5h/ }))?.text).toContain('5h 20% · resets in 1h 30m')
+  await ui.unmount()
+})
+
+test('the band forecasts the weekly limit and warns once a week, across conversations', async ($, on) => {
+  const { clock, toasts } = engine(on)
+  const resetsAt = T0 + 4 * DAY
+  const measure = (pct: number, changed: ('context' | 'rateLimits')[] = ['rateLimits']) =>
+    $.session.measure({
+      context: { tokens: 10_000, window: 200_000 },
+      rateLimits: [{ kind: 'seven_day', percentUsed: pct, resetsAt: iso(resetsAt) }],
+      changed,
+    })
+  const weeklyToasts = () => toasts.filter(t => t.includes('weekly limit'))
+
+  // Three days into the week at 72%: 28 hours left. Shown, not yet worth a toast.
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await measure(72)
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect((await ui.find({ type: 'Text', text: /^Tokens/ }))?.text).toContain('weekly 72% · full in ~1d 4h')
+  expect(weeklyToasts()).toEqual([])
+
+  // 8 points in 8 hours more: 20 hours left, so one toast.
+  await clock.advance(8 * HOUR)
+  await measure(80)
+  expect(weeklyToasts()).toEqual(['At this pace you will hit your weekly limit in about 20h. It resets in 3d 16h.'])
+
+  // A new conversation picks up the history and does not warn again.
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await clock.advance(HOUR)
+  await measure(81)
+  expect(weeklyToasts().length).toBe(1)
+  expect((await ui.find({ type: 'Text', text: /^Tokens/ }))?.text).toContain('weekly 81% · full in ~19h')
+
+  // An old reading from an idle conversation is not taken for a reset.
+  await measure(60, ['context'])
+  await measure(81)
+  expect((await ui.find({ type: 'Text', text: /^Tokens/ }))?.text).toContain('weekly 81% · full in ~19h')
   await ui.unmount()
 })
 

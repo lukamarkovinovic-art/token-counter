@@ -5,6 +5,7 @@ import type { Sample } from '../types'
 
 export const MINUTE = 60_000
 export const HOUR = 60 * MINUTE
+export const DAY = 24 * HOUR
 
 /** 999 -> "999", 1500 -> "1.5k", 84_400 -> "84k", 1_000_000 -> "1M". */
 export function k(n: number): string {
@@ -42,22 +43,61 @@ export const parseTime = (iso?: string) => {
 }
 
 // ---------------------------------------------------------------------------
-// Forecast: when will the 5-hour limit run out at the current pace?
+// Forecast: when will a plan limit run out at the current pace?
 
-/** How far back the pace is measured. */
-export const PACE_WINDOW = 30 * MINUTE
-/** Less history than this is too noisy to forecast from. */
-export const MIN_SPAN = 3 * MINUTE
+export type Pace = {
+  /** How far back the pace is measured; with no reading for this long there is none. */
+  window: number
+  /** Less history than this is too noisy to forecast from. */
+  minSpan: number
+}
+
+export const FIVE_HOUR: Pace = { window: 30 * MINUTE, minSpan: 3 * MINUTE }
+/**
+ * Days, not minutes: a weekly pace has to count the nights too, or every busy
+ * afternoon would look like the limit is about to run out.
+ */
+export const WEEKLY: Pace = { window: 2 * DAY, minSpan: DAY }
+
+/** Usage only goes up within a window, so a drop means it was reset. */
+const wasReset = (last: Sample | undefined, s: Sample) => last !== undefined && s.pct < last.pct - 0.5
 
 /**
  * Adds a reading to the history. A drop in usage means the window reset, so the
- * history starts over; readings older than PACE_WINDOW are dropped.
+ * history starts over; readings older than the pace window are dropped.
  */
 export function addSample(samples: readonly Sample[], s: Sample): Sample[] {
   const last = samples[samples.length - 1]
-  if (last && s.pct < last.pct - 0.5) return [s]
+  if (wasReset(last, s)) return [s]
   if (last && last.pct === s.pct && s.t - last.t < MINUTE) return [...samples]
-  return [...samples, s].filter(x => s.t - x.t <= PACE_WINDOW).slice(-120)
+  return [...samples, s].filter(x => s.t - x.t <= FIVE_HOUR.window).slice(-120)
+}
+
+/** Weekly readings closer together than this are merged: the history is kept on disk. */
+const WEEKLY_SPACING = 30 * MINUTE
+
+/** When the weekly window began; null when the engine did not say when it resets. */
+export const weekStart = (resetsAt: number | null) => (resetsAt === null ? null : resetsAt - 7 * DAY)
+
+/**
+ * The same for the weekly limit, whose history outlives a conversation. That
+ * changes two things: a reset can pass with no reading near it, so readings from
+ * before this week are dropped by time; and the newest reading older than the
+ * pace window is kept, so a weekend away does not erase the pace.
+ */
+export function addWeeklySample(samples: readonly Sample[], s: Sample, resetsAt: number | null): Sample[] {
+  const start = weekStart(resetsAt)
+  // An hour of slack, as the reported reset time may shift a little.
+  let h = start === null ? [...samples] : samples.filter(x => x.t >= start - HOUR)
+  // The week began at 0%: with that, a fresh install has a pace to go by.
+  if (!h.length && start !== null && start < s.t) h = [{ t: start, pct: 0 }]
+  const last = h[h.length - 1]
+  if (wasReset(last, s)) return [s]
+  const before = h[h.length - 2]
+  if (last && before && last.t - before.t < WEEKLY_SPACING) h.pop()
+  h.push(s)
+  const isOld = (x: Sample) => s.t - x.t > WEEKLY.window
+  return [...h.filter(isOld).slice(-1), ...h.filter(x => !isOld(x))]
 }
 
 export type Forecast = {
@@ -67,15 +107,17 @@ export type Forecast = {
   resetsInMs: number | null
 }
 
-export function forecast(samples: readonly Sample[], now: number, resetsAt: number | null): Forecast {
-  const resetsInMs = resetsAt !== null && resetsAt > now ? resetsAt - now : null
+export function forecast(samples: readonly Sample[], now: number, resetsAt: number | null, pace: Pace = FIVE_HOUR): Forecast {
+  // The window these readings belong to is over.
+  if (resetsAt !== null && resetsAt <= now) return { fullInMs: null, resetsInMs: null }
+  const resetsInMs = resetsAt === null ? null : resetsAt - now
   const first = samples[0]
   const last = samples[samples.length - 1]
   // At 100% there is nothing left to forecast: the reset is what matters.
   if (!first || !last || last.pct >= 100) return { fullInMs: null, resetsInMs }
 
   const rise = last.pct - first.pct
-  if (last.t - first.t < MIN_SPAN || rise <= 0 || now - last.t > PACE_WINDOW) {
+  if (last.t - first.t < pace.minSpan || rise <= 0 || now - last.t > pace.window) {
     return { fullInMs: null, resetsInMs }
   }
 
@@ -127,6 +169,8 @@ export const TIPS = {
   toolResultsShare: 0.4,
   mcpServerTokens: 10_000,
   memoryTokens: 10_000,
+  skillListTokens: 8_000,
+  toolListTokens: 8_000,
   fillShare: 0.6,
 }
 
@@ -201,6 +245,22 @@ export function report(b: SessionContextBreakdown): Report {
     if (s.tokens >= TIPS.mcpServerTokens) {
       tips.push(`The ${name} MCP server adds ${k(s.tokens)} to every request. Turn it off for this session if you are not using it.`)
     }
+  }
+  const attached = (kind: string) =>
+    (b.messageBreakdown?.attachmentsByType ?? []).reduce((n, a) => (a.name === kind ? n + a.tokens : n), 0)
+  // The Skills category and the skill_listing attachment are the same list, so
+  // the bigger of the two, never the sum.
+  const skills = Math.max(used.find(c => c.id === 'skills')?.tokens ?? 0, attached('skill_listing'))
+  if (skills >= TIPS.skillListTokens) {
+    tips.push(
+      `The list of your skills adds ${k(skills)} to every request, used or not. Turn off what this project does not need: plugins in /plugin, single skills in /skills.`,
+    )
+  }
+  const toolList = attached('deferred_tools_delta')
+  if (toolList >= TIPS.toolListTokens) {
+    tips.push(
+      `The names of your connectors' tools add ${k(toolList)} to every request, used or not. Turn off the ones this project does not need in /mcp, or start one session without claude.ai connectors: ENABLE_CLAUDEAI_MCP_SERVERS=false claude`,
+    )
   }
   const memory = b.memoryFiles.reduce((n, f) => n + f.tokens, 0)
   if (memory >= TIPS.memoryTokens) {
