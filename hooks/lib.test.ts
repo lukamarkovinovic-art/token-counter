@@ -127,6 +127,15 @@ test('forecast: the pace slows while you are idle', async () => {
   expect(forecast(h, 51 * MINUTE, null).fullInMs).toBe(null)
 })
 
+test('forecast: one point is rounding, not a pace', async () => {
+  const at = (pct: number) => [
+    { t: 0, pct: 91 },
+    { t: 3 * MINUTE, pct },
+  ]
+  expect(forecast(at(92), 3 * MINUTE, 2 * HOUR).fullInMs).toBe(null)
+  expect(forecast(at(93), 3 * MINUTE, 2 * HOUR).fullInMs).toBe(10.5 * MINUTE)
+})
+
 test('forecast: nothing to say once the window has reset', async () => {
   const h = [
     { t: 0, pct: 50 },

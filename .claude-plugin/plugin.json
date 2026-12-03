@@ -1,6 +1,6 @@
 {
   "name": "token-counter",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Shows token and plan-limit usage above the prompt, forecasts when the 5-hour and weekly limits run out, and breaks down where tokens go",
   "types": "./types/index.d.ts",
   "license": "MIT",

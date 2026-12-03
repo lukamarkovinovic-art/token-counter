@@ -59,6 +59,12 @@ export const FIVE_HOUR: Pace = { window: 30 * MINUTE, minSpan: 3 * MINUTE }
  */
 export const WEEKLY: Pace = { window: 2 * DAY, minSpan: DAY }
 
+/**
+ * Readings come in whole percents, so a rise of one point can be any pace at
+ * all: 91.4 -> 91.6 reads as 91 -> 92.
+ */
+const MIN_RISE = 2
+
 /** Usage only goes up within a window, so a drop means it was reset. */
 const wasReset = (last: Sample | undefined, s: Sample) => last !== undefined && s.pct < last.pct - 0.5
 
@@ -117,7 +123,7 @@ export function forecast(samples: readonly Sample[], now: number, resetsAt: numb
   if (!first || !last || last.pct >= 100) return { fullInMs: null, resetsInMs }
 
   const rise = last.pct - first.pct
-  if (last.t - first.t < pace.minSpan || rise <= 0 || now - last.t > pace.window) {
+  if (last.t - first.t < pace.minSpan || rise < MIN_RISE || now - last.t > pace.window) {
     return { fullInMs: null, resetsInMs }
   }
 

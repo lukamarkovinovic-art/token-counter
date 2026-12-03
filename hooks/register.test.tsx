@@ -69,7 +69,7 @@ test('the band shows tokens, a forecast and a toast when the 5-hour limit is nea
     expect((await ui.find({ type: 'Text', text: /^Tokens/ }))?.text).toBe('Tokens: 84k / 150k (56%)  ·  5h 76% · full in ~48m')
     await ui.unmount()
   }
-  expect(toasts.filter(t => t.includes('5-hour'))).toEqual([])
+  expect(toasts.filter(t => t.includes('At this pace'))).toEqual([])
 
   // Ten minutes later at 86%: 20 points in 30 minutes, so 14 points take 21 minutes.
   // That is inside the 30-minute warning, so one toast.
@@ -79,7 +79,7 @@ test('the band shows tokens, a forecast and a toast when the 5-hour limit is nea
     rateLimits: [fiveHour(86, resetsAt)],
     changed: ['rateLimits'],
   })
-  const forecastToasts = toasts.filter(t => t.includes('5-hour'))
+  const forecastToasts = toasts.filter(t => t.includes('At this pace'))
   expect(forecastToasts.length).toBe(1)
   expect(forecastToasts[0]).toContain('in about 21m. It resets in 2h 30m.')
 
@@ -90,7 +90,7 @@ test('the band shows tokens, a forecast and a toast when the 5-hour limit is nea
     rateLimits: [fiveHour(86.5, resetsAt)],
     changed: ['rateLimits'],
   })
-  expect(toasts.filter(t => t.includes('5-hour')).length).toBe(1)
+  expect(toasts.filter(t => t.includes('At this pace')).length).toBe(1)
 })
 
 test('the band counts down to the reset when the pace is safe', async ($, on) => {
@@ -121,7 +121,7 @@ test('the band forecasts the weekly limit and warns once a week, across conversa
       rateLimits: [{ kind: 'seven_day', percentUsed: pct, resetsAt: iso(resetsAt) }],
       changed,
     })
-  const weeklyToasts = () => toasts.filter(t => t.includes('weekly limit'))
+  const weeklyToasts = () => toasts.filter(t => t.includes('At this pace'))
 
   // Three days into the week at 72%: 28 hours left. Shown, not yet worth a toast.
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
@@ -218,10 +218,30 @@ test('80% of a plan limit shows one warning, and 100% no forecast', async ($, on
   }
   // The 80% warning fires once. Before 100% the pace runs out within 30
   // minutes, so one forecast; at 100% there is nothing left to forecast.
-  expect(toasts.filter(t => t.includes('plan limit'))).toEqual(['You have used 81% of your plan limit.'])
-  expect(toasts.filter(t => t.includes('5-hour')).length).toBe(1)
+  expect(toasts.filter(t => t.includes('You have used'))).toEqual(['You have used 81% of your 5-hour limit.'])
+  expect(toasts.filter(t => t.includes('At this pace')).length).toBe(1)
 
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
   expect((await ui.find({ type: 'Text', text: /^Tokens/ }))?.text).toContain('5h 100% · resets in 40m')
   await ui.unmount()
+})
+
+test('each plan limit gets its own 80% warning', async ($, on) => {
+  const { clock, toasts } = engine(on)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+
+  // The weekly limit is past 80% all along; the 5-hour one gets there later.
+  const weekly: SessionRateLimit = { kind: 'seven_day', percentUsed: 85, resetsAt: iso(T0 + 10 * HOUR) }
+  for (const pct of [60, 70, 81, 90]) {
+    await $.session.measure({
+      context: { tokens: 10_000, window: 200_000 },
+      rateLimits: [fiveHour(pct, T0 + 4.5 * HOUR), weekly],
+      changed: ['rateLimits'],
+    })
+    await clock.advance(HOUR)
+  }
+  expect(toasts.filter(t => t.includes('You have used'))).toEqual([
+    'You have used 85% of your weekly limit.',
+    'You have used 81% of your 5-hour limit.',
+  ])
 })
