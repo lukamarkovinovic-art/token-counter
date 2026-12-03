@@ -8,6 +8,10 @@ A mod for Claude Code that puts one line above the prompt box:
 Tokens: 84k / 150k (56%)  ·  5h 76% · full in ~48m  ·  weekly 31% · resets in 2d 2h
 ```
 
+![The line above the prompt as usage grows: countdowns turn into forecasts, then the limit warning](docs/band.gif)
+
+<sub>Sped up, with sample usage data.</sub>
+
 - **Context:** how many tokens the conversation uses, against the limit you set with `/token-limit` (150k by default). How full the model's context is, `/token-usage` shows.
 - **Plan limits, with a forecast:** how much of your 5-hour and weekly limits you have used, and **when each will run out at your current pace** (`weekly 71% · full in ~1d 4h`). If you're on track to hit one before it resets, you get a warning: about 30 minutes ahead for the 5-hour limit, a day ahead for the weekly one. If you're not, the line counts down to the reset instead.
 - **`/token-usage`:** where the tokens go. By category, by tool, by MCP server, with tips on what's worth trimming, including the lists of skills and connector tools that ride along on every request.
@@ -15,7 +19,7 @@ Tokens: 84k / 150k (56%)  ·  5h 76% · full in ~48m  ·  weekly 31% · resets i
 
 Everything runs locally. The mod sends nothing anywhere and makes no extra API requests.
 
-<!-- TODO: replace with a GIF of the band and /token-usage (e.g. recorded with Kap or asciinema) -->
+![The line above the prompt and the output of /token-usage](docs/demo.gif)
 
 ## Install
 
