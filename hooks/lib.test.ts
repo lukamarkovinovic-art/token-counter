@@ -1,7 +1,21 @@
 import { expect, test } from 'claude-code/testing'
 import type { SessionContextBreakdown } from 'claude-code'
 
-import { HOUR, MINUTE, addSample, duration, forecast, k, limitLabel, parseLimit, report } from './lib'
+import {
+  DAY,
+  HOUR,
+  MINUTE,
+  TIPS,
+  WEEKLY,
+  addSample,
+  addWeeklySample,
+  duration,
+  forecast,
+  k,
+  limitLabel,
+  parseLimit,
+  report,
+} from './lib'
 
 test('parseLimit reads the ways people type a number', async () => {
   expect(parseLimit('150k')).toBe(150_000)
@@ -111,6 +125,62 @@ test('forecast: the pace slows while you are idle', async () => {
   expect(forecast(h, 40 * MINUTE, 40 * MINUTE + 3 * HOUR).fullInMs).toBe(160 * MINUTE)
   // No reading for over half an hour: no idea of the pace.
   expect(forecast(h, 51 * MINUTE, null).fullInMs).toBe(null)
+})
+
+test('forecast: nothing to say once the window has reset', async () => {
+  const h = [
+    { t: 0, pct: 50 },
+    { t: 20 * MINUTE, pct: 60 },
+  ]
+  expect(forecast(h, 25 * MINUTE, 22 * MINUTE)).toEqual({ fullInMs: null, resetsInMs: null })
+})
+
+test('weekly forecast: a first reading is measured from the start of the week', async () => {
+  // Day 3 of the week at 72%: 1% an hour, so the last 28 points take 28 hours.
+  const h = addWeeklySample([], { t: 3 * DAY, pct: 72 }, 7 * DAY)
+  expect(h).toEqual([
+    { t: 0, pct: 0 },
+    { t: 3 * DAY, pct: 72 },
+  ])
+  const f = forecast(h, 3 * DAY, 7 * DAY, WEEKLY)
+  expect(limitLabel('weekly', 72, f)).toBe('weekly 72% · full in ~1d 4h')
+  // Same pace, but the week ends first.
+  expect(limitLabel('weekly', 72, forecast(h, 3 * DAY, 4 * DAY, WEEKLY))).toBe('weekly 72% · resets in 1d')
+})
+
+test('weekly forecast: no estimate from less than a day, or after two days without a reading', async () => {
+  const busy = addWeeklySample([], { t: 10 * HOUR, pct: 40 }, 7 * DAY)
+  expect(forecast(busy, 10 * HOUR, 7 * DAY, WEEKLY).fullInMs).toBe(null)
+  const h = addWeeklySample([], { t: 2 * DAY, pct: 60 }, 7 * DAY)
+  expect(forecast(h, 3 * DAY, 7 * DAY, WEEKLY).fullInMs).toBe(2 * DAY)
+  expect(forecast(h, 4 * DAY + HOUR, 7 * DAY, WEEKLY).fullInMs).toBe(null)
+})
+
+test('addWeeklySample starts over when the week resets, seen or not', async () => {
+  const old = [
+    { t: 5 * DAY, pct: 20 },
+    { t: 6 * DAY, pct: 30 },
+  ]
+  // Already past last week's 30%, so only the time tells that it reset.
+  expect(addWeeklySample(old, { t: 9 * DAY, pct: 45 }, 14 * DAY)).toEqual([
+    { t: 7 * DAY, pct: 0 },
+    { t: 9 * DAY, pct: 45 },
+  ])
+  // A reset in the middle of the week shows as a drop.
+  expect(addWeeklySample(old, { t: 6.5 * DAY, pct: 1 }, 7 * DAY)).toEqual([{ t: 6.5 * DAY, pct: 1 }])
+})
+
+test('addWeeklySample merges close readings and keeps one from before the pace window', async () => {
+  let h: { t: number; pct: number }[] = []
+  for (let m = 0; m <= 4 * 24 * 60; m += 5) h = addWeeklySample(h, { t: m * MINUTE, pct: m / 100 }, null)
+  expect(h.length).toBeLessThan(110)
+  expect(h[h.length - 1]).toEqual({ t: 4 * DAY, pct: 57.6 })
+  expect(h.filter(s => s.t < 2 * DAY).length).toBe(1)
+  // After a long weekend there is still something to measure from.
+  expect(addWeeklySample(h, { t: 7 * DAY, pct: 58 }, null)).toEqual([
+    { t: 4 * DAY, pct: 57.6 },
+    { t: 7 * DAY, pct: 58 },
+  ])
 })
 
 const breakdown = (over: Partial<SessionContextBreakdown> = {}): SessionContextBreakdown =>
@@ -242,4 +312,33 @@ test('report names the heaviest kinds of attachment', async () => {
   // Top three only, and nothing under 500 tokens.
   expect(text).not.toContain('edited text file')
   expect(text).not.toContain('environment')
+})
+
+test('report tips: the skill list counts once, and so do the names of connector tools', async () => {
+  const withLists = (skills: number, listing: number, tools: number) =>
+    report(
+      breakdown({
+        categories: [{ id: 'skills', name: 'Skills', tokens: skills, color: 'x', isDeferred: false, kind: 'used' }],
+        mcpTools: [],
+        messageBreakdown: {
+          ...breakdown().messageBreakdown!,
+          toolResultTokens: 0,
+          attachmentsByType: [
+            { name: 'skill_listing', tokens: listing },
+            { name: 'deferred_tools_delta', tokens: tools },
+          ],
+        },
+      }),
+    ).tips
+
+  const tips = withLists(10_000, 9_200, 9_000)
+  expect(tips.length).toBe(2)
+  expect(tips[0]).toContain('list of your skills adds 10k')
+  expect(tips[0]).toContain('/plugin')
+  expect(tips[1]).toContain("connectors' tools add 9k")
+  expect(tips[1]).toContain('/mcp')
+
+  // Either source of the skill list is enough; two small ones are not added up.
+  expect(withLists(0, TIPS.skillListTokens, 0).length).toBe(1)
+  expect(withLists(5_000, 5_000, TIPS.toolListTokens - 1)).toEqual([])
 })

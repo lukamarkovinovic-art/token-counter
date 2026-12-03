@@ -1,13 +1,30 @@
 import { atom, read, update } from 'claude-code'
 import type { Register, SessionContextUsage, SessionRateLimit, SessionCost, Timer } from 'claude-code'
 
-import type { Snapshot } from '../types'
-import { MINUTE, addSample, duration, forecast, k, limitLabel, parseLimit, parseTime, report } from './lib'
+import type { Sample, Snapshot } from '../types'
+import {
+  DAY,
+  MINUTE,
+  WEEKLY,
+  addSample,
+  addWeeklySample,
+  duration,
+  forecast,
+  k,
+  limitLabel,
+  parseLimit,
+  parseTime,
+  report,
+  weekStart,
+} from './lib'
+import type { Forecast } from './lib'
 
 const DEFAULT_LIMIT = 150_000
 const RATE_WARN = 80
 /** Warn when the 5-hour limit will run out within this long at the current pace. */
 const FORECAST_WARN = 30 * MINUTE
+/** The same for the weekly limit: a day leaves time to plan around it. */
+const WEEKLY_WARN = DAY
 /**
  * Warnings stay up twice the default. No `key`: the engine drops a keyed toast
  * unless it goes on the bar, and the warned* flags already stop repeats.
@@ -20,6 +37,7 @@ const warnedContext = atom({ plugin: 'token-counter', key: 'warnedContext' } as 
 const warnedRate = atom({ plugin: 'token-counter', key: 'warnedRate' } as const, false)
 const warnedForecast = atom({ plugin: 'token-counter', key: 'warnedForecast' } as const, false)
 const samples = atom({ plugin: 'token-counter', key: 'samples' } as const, [])
+const weeklySamples = atom({ plugin: 'token-counter', key: 'weeklySamples' } as const, [])
 const now = atom({ plugin: 'token-counter', key: 'now' } as const, 0)
 
 // Module variables start over on a reload, and the old timer stops with it.
@@ -39,10 +57,19 @@ const toSnap = (context: SessionContextUsage, rateLimits: SessionRateLimit[], co
   }
 }
 
+const forecastText = (name: string, fullInMs: number, f: Forecast) =>
+  `At this pace you will hit your ${name} limit in about ${duration(fullInMs)}.` +
+  (f.resetsInMs !== null ? ` It resets in ${duration(f.resetsInMs)}.` : '')
+
+const asSamples = (v: unknown) => (Array.isArray(v) ? (v as Sample[]) : [])
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const saved = Number(await $.store.get('limit'))
     if (saved > 0) await update($, limit, () => saved)
+
+    const week = asSamples(await $.store.get('weeklySamples'))
+    await update($, weeklySamples, () => week)
 
     await $.command.register({
       name: 'token-limit',
@@ -128,10 +155,28 @@ export const register: Register = on => {
       const f = forecast(history, t, s.fiveHourResetsAt ?? null)
       if (f.fullInMs !== null && f.fullInMs <= FORECAST_WARN && !(await read($, warnedForecast))) {
         await update($, warnedForecast, () => true)
-        const reset = f.resetsInMs !== null ? ` It resets in ${duration(f.resetsInMs)}.` : ''
-        $.ui.toast(`At this pace you will hit your 5-hour limit in about ${duration(f.fullInMs)}.${reset}`, WARNING)
+        $.ui.toast(forecastText('5-hour', f.fullInMs, f), WARNING)
       } else if (f.fullInMs === null || f.fullInMs > FORECAST_WARN * 1.5) {
         await update($, warnedForecast, () => false)
+      }
+    }
+
+    // The same for the weekly limit. Other conversations write to this history
+    // too, so it is read afresh, and only a new reading goes in: an old one from
+    // an idle conversation would look like a reset.
+    if (s.weekly !== null && e.changed.includes('rateLimits')) {
+      const resetsAt = s.weeklyResetsAt ?? null
+      const history = addWeeklySample(asSamples(await $.store.get('weeklySamples')), { t, pct: s.weekly }, resetsAt)
+      await update($, weeklySamples, () => history)
+      await $.store.set('weeklySamples', history)
+      const f = forecast(history, t, resetsAt, WEEKLY)
+      if (f.fullInMs !== null && f.fullInMs <= WEEKLY_WARN) {
+        // Once a week, whichever conversation gets there first.
+        const warnedAt = Number((await $.store.get('weeklyWarnedAt')) ?? 0)
+        if (warnedAt < (weekStart(resetsAt) ?? t - 7 * DAY)) {
+          await $.store.set('weeklyWarnedAt', t)
+          $.ui.toast(forecastText('weekly', f.fullInMs, f), WARNING)
+        }
       }
     }
 
@@ -158,8 +203,8 @@ export const register: Register = on => {
       parts.push(limitLabel('5h', s.fiveHour, f))
     }
     if (s.weekly !== null) {
-      const resetsAt = s.weeklyResetsAt ?? null
-      parts.push(limitLabel('weekly', s.weekly, { fullInMs: null, resetsInMs: resetsAt !== null && resetsAt > t ? resetsAt - t : null }))
+      const f = forecast(await read($, weeklySamples), t, s.weeklyResetsAt ?? null, WEEKLY)
+      parts.push(limitLabel('weekly', s.weekly, f))
     }
     if (s.usd !== null && s.usd > 0) parts.push(`~$${s.usd.toFixed(2)} (estimate)`)
 

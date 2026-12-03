@@ -9,7 +9,7 @@ export type Snapshot = {
   usd: number | null
 }
 
-/** One reading of the 5-hour limit: when, and how much was used. */
+/** One reading of a plan limit: when, and how much was used. */
 export type Sample = { t: number; pct: number }
 
 declare module 'claude-code' {
@@ -21,6 +21,8 @@ declare module 'claude-code' {
       warnedRate: boolean
       warnedForecast: boolean
       samples: Sample[]
+      /** Readings of the weekly limit; the store keeps them across conversations. */
+      weeklySamples: Sample[]
       /** Ticks every minute so the countdowns above the prompt stay current. */
       now: number
     }
