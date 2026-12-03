@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 – 2026-12-03
 
 ### Added
 - **Forecast for the weekly limit.** The band shows when it runs out at your current pace (`weekly 71% · full in ~1d 4h`) if that comes before the reset, and warns once a week when that is less than a day away. The history behind it is kept between conversations.
